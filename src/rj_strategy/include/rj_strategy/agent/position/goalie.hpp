@@ -13,6 +13,7 @@
 #include <rj_msgs/action/robot_move.hpp>
 
 #include "rj_strategy/agent/position.hpp"
+#include "rj_strategy/agent/position_utils.hpp"
 
 namespace strategy {
 
@@ -24,13 +25,17 @@ class Goalie : public Position {
 public:
     Goalie(int r_id);
     ~Goalie() override = default;
-    Goalie(const Position& other);
+    Goalie(Position&& other);
 
     void derived_acknowledge_pass() override;
     void derived_pass_ball() override;
     void derived_acknowledge_ball_in_transit() override;
 
     std::string get_current_state() override;
+
+    std::string get_state_name() const override {
+        return std::string(state_to_name(latest_state_));
+    }
 
 private:
     // point goalie will aim for when clearing balls
@@ -85,6 +90,29 @@ private:
 
     // current state of Goalie (state machine)
     State latest_state_ = IDLING;
+
+    static constexpr std::string_view state_to_name(State s) {
+        switch (s) {
+            case IDLING:
+                return "IDLING";
+            case BLOCKING:
+                return "BLOCKING";
+            case CLEARING:
+                return "CLEARING";
+            case PREPARING_SHOT:
+                return "PREPARING_SHOT";
+            case BALL_NOT_FOUND:
+                return "BALL_NOT_FOUND";
+            case RECEIVING:
+                return "RECEIVING";
+            case PASSING:
+                return "PASSING";
+            case FACING:
+                return "FACING";
+            case PENALTY:
+                return "PENALTY";
+        }
+    }
 
     rj_geometry::Point penalty_location();
 };

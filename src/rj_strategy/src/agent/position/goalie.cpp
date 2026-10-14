@@ -4,10 +4,13 @@ namespace strategy {
 
 Goalie::Goalie(int r_id) : Position(r_id, "Goalie") {}
 
-Goalie::Goalie(const Position& other) : Position{other} {}
+Goalie::Goalie(Position&& other) : Position{std::move(other)} {
+    position_name_ = "Goalie";
+}
 
 std::optional<RobotIntent> Goalie::derived_get_task(RobotIntent intent) {
     latest_state_ = update_state();
+
     return state_to_task(intent);
 }
 
@@ -105,7 +108,7 @@ std::optional<RobotIntent> Goalie::state_to_task(RobotIntent intent) {
         // TODO(Kevin): make intent hold a manip msg instead? to be cleaner?
         intent.shoot_mode = RobotIntent::ShootMode::CHIP;
         intent.trigger_mode = RobotIntent::TriggerMode::ON_BREAK_BEAM;
-        intent.kick_speed = 4.0;
+        intent.kick_speed = max_kick_speed();
         intent.dribbler_mode = RobotIntent::DribblerMode::ON;
         intent.is_active = true;
 

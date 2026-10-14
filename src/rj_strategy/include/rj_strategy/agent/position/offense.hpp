@@ -18,6 +18,7 @@
 
 #include "rj_strategy/agent/position.hpp"
 #include "rj_strategy/agent/position/seeker.hpp"
+#include "rj_strategy/agent/position_utils.hpp"
 
 namespace strategy {
 
@@ -29,7 +30,7 @@ class Offense : public Position {
 public:
     Offense(int r_id);
     ~Offense() override = default;
-    Offense(const Position& other);
+    Offense(Position&& other);
     communication::PosAgentResponseWrapper receive_communication_request(
         communication::AgentPosRequestWrapper request) override;
 
@@ -40,6 +41,10 @@ public:
     void derived_acknowledge_ball_in_transit() override;
 
     std::string get_current_state() override;
+
+    std::string get_state_name() const override {
+        return std::string(state_to_name(current_state_));
+    }
 
 private:
     /**
@@ -54,6 +59,7 @@ private:
         POSSESSION_START,  // Try to shoot and send pass request
         POSSESSION,        // Holding the ball
         PASSING,           // Pass the ball
+        PASSING_FINISHED,  // Kicked the ball, waiting for receiver to confirm
         STEALING,          // Getting the ball
         RECEIVING_START,   // Facing the ball
         RECEIVING,         // Getting the ball from a pass
@@ -95,10 +101,12 @@ private:
             case SEEKING:
                 return RJ::Seconds{-1};
             case POSSESSION:
-                return RJ::Seconds{-1};
+                return RJ::Seconds{5};
             case POSSESSION_START:
-                return RJ::Seconds{-1};
+                return RJ::Seconds{5};
             case PASSING:
+                return RJ::Seconds{5};
+            case PASSING_FINISHED:
                 return RJ::Seconds{5};
             case STEALING:
                 return RJ::Seconds{10};
@@ -126,6 +134,8 @@ private:
                 return "POSSESSION_START";
             case PASSING:
                 return "PASSING";
+            case PASSING_FINISHED:
+                return "PASSING_FINISHED";
             case STEALING:
                 return "STEALING";
             case RECEIVING_START:
@@ -187,6 +197,12 @@ private:
     // Used to tell if an enemy is close enough to block a shot
     static constexpr double kEnemyTooCloseRadius{kStealBallRadius};
 
+    static constexpr double kMinPassDistance{0.5};
+
+    // If the ball hasn't left the passer within this window after the kick
+    // command fires, the kick is considered failed and both robots reset.
+    static constexpr RJ::Seconds kKickFailsafeTimeout{2.0};
+
     /* Utility functions for State or Task Calculation */
 
     /**
@@ -218,17 +234,23 @@ private:
      * @param target_robot_shell the robot shell to check if open
      */
     bool check_if_open(int target_robot_shell);
-    /**
-     * @return the target (within the goal) that would be the most clear shot
-     */
-    rj_geometry::Point calculate_best_shot() const;
 
     /**
-     * @return whether the ball is in an area that non-goalies cannot reach.
+     * @return true when in PASSING_FINISHED and the kick failsafe timeout has
+     *         elapsed while the ball is still within possession range of this robot.
      */
-    bool ball_in_red() const;
+    bool kick_failed() const;
+
+    /**
+     * @brief Notify the receiver that the kick failed so it can abort and
+     *        return to default behaviour. Uses the same PassReceivedRequest
+     *        message type that the receiver normally sends to the passer.
+     */
+    void send_kick_failed_to_receiver(u_int8_t receiver_robot_id);
 
     void broadcast_seeker_request(rj_geometry::Point seeking_point, bool adding);
+
+    int get_kick_speed(double distance_to_other_robot);
 
     std::unordered_map<int, rj_geometry::Point> seeker_points_;
 };
